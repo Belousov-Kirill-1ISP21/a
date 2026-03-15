@@ -1,0 +1,500 @@
+style.css
+body { font-family: Arial; margin: 20px; background: #f0f0f0; }
+.container { max-width: 1000px; margin: auto; background: white; padding: 20px; border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; background: white; }
+th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+th { background: #007bff; color: white; }
+input, select, textarea { width: 100%; padding: 8px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px; }
+button, .btn { background: #007bff; color: white; padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; text-decoration: none; display: inline-block; }
+.btn-secondary { background: #6c757d; }
+.error { background: #f8d7da; color: #721c24; padding: 10px; border-radius: 4px; margin: 10px 0; }
+.success { background: #d4edda; color: #155724; padding: 10px; border-radius: 4px; margin: 10px 0; }
+.header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+img {height: 50px; vertical-align: middle;}
+
+admin.php
+<?php
+require_once '../config.php';
+
+if (isset($_GET['delete'])) {
+    $id = $_GET['delete'];
+    mysqli_query($conn, "DELETE FROM order_table WHERE id = $id");
+    header("Location: admin.php");
+    exit();
+}
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['save_status'])) {
+    $id = $_POST['id'];
+    $status_id = $_POST['status_id'];
+    mysqli_query($conn, "UPDATE order_table SET status_id = $status_id WHERE id = $id");
+    header("Location: admin.php");
+    exit();
+}
+
+$orders = mysqli_query($conn, "SELECT order_table.*, 
+        user.fam, user.name, user.otch, user.tel, user.email,
+        category.name as cat_name, status.name as stat_name
+        FROM order_table
+        JOIN user ON order_table.user_id = user.id
+        JOIN category ON order_table.category_id = category.id
+        JOIN status ON order_table.status_id = status.id
+        ORDER BY order_table.date_time DESC");
+
+$statuses = mysqli_query($conn, "SELECT * FROM status");
+?>
+
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="../css/style.css">
+    <title>Админ панель</title>
+</head>
+<body>
+    <img src="../images/5.png">
+    <h1>Админ панель</h1>
+    <a href="../logout.php">Выйти</a>
+    
+    <?php if(mysqli_num_rows($orders) > 0): ?>
+    <table>
+        <tr>
+            <th>ID</th>
+            <th>Клиент</th>
+            <th>Телефон</th>
+            <th>Email</th>
+            <th>Дата</th>
+            <th>Тип</th>
+            <th>Откуда</th>
+            <th>Куда</th>
+            <th>Статус</th>
+            <th>Отзыв</th>
+            <th></th>
+        </tr>
+        <?php while($row = mysqli_fetch_assoc($orders)): ?>
+        <tr>
+            <td><?= $row['id'] ?></td>
+            <td><?= $row['fam'] ?> <?= $row['name'] ?> <?= $row['otch'] ?></td>
+            <td><?= $row['tel'] ?></td>
+            <td><?= $row['email'] ?></td>
+            <td><?= $row['date_time'] ?></td>
+            <td><?= $row['cat_name'] ?></td>
+            <td><?= $row['adress_from'] ?></td>
+            <td><?= $row['adress_to'] ?></td>
+            <td><?= $row['stat_name'] ?></td>
+            <td><?= $row['review'] ? $row['review'] : '-' ?></td>
+            <td>
+                <form method="POST">
+                    <input type="hidden" name="id" value="<?= $row['id'] ?>">
+                    <select name="status_id">
+                        <?php 
+                        $statuses = mysqli_query($conn, "SELECT * FROM status");
+                        while($status = mysqli_fetch_assoc($statuses)): 
+                        ?>
+                        <option value="<?= $status['id'] ?>" <?= $row['status_id'] == $status['id'] ? 'selected' : '' ?>>
+                            <?= $status['name'] ?>
+                        </option>
+                        <?php endwhile ?>
+                    </select>
+                    <button type="submit" name="save_status">Сохранить</button>
+                </form>
+                <a href="?delete=<?= $row['id'] ?>" onclick="return confirm('Удалить?')">Удалить</a>
+            </td>
+        </tr>
+        <?php endwhile ?>
+    </table>
+    <?php else: ?>
+    <p>Заявок нет</p>
+    <?php endif ?>
+</body>
+</html>
+
+
+new_order.php
+
+<?php
+require_once '../config.php';
+
+$error = '';
+$categories_result = mysqli_query($conn, "SELECT * FROM category");
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    $date_time = $_POST['date_time'];
+    $weight = $_POST['weight'];
+    $category_id = $_POST['category_id'];
+    $adress_from = $_POST['adress_from'];
+    $adress_to = $_POST['adress_to'];
+    $user_id = $_SESSION['user_id'];
+    
+    $sql = "INSERT INTO order_table (user_id, date_time, weight, category_id, adress_from, adress_to, status_id) 
+            VALUES ($user_id, '$date_time', '$weight', $category_id, '$adress_from', '$adress_to', 1)";
+    
+    if (mysqli_query($conn, $sql)) {
+        header("Location: orders.php");
+        exit();
+    } else {
+        $error = 'Ошибка при создании заявки';
+    }
+}
+?>
+
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="../css/style.css">
+    <title>Новая заявка</title>
+</head>
+<body>
+    <div class="container">
+        <img src="../images/5.png">
+        <h1>Новая заявка</h1>
+        
+        <?php if ($error): ?>
+            <div class="error"><?= $error ?></div>
+        <?php endif; ?>
+        
+        <form method="POST">
+            <label>Дата и время перевозки:</label>
+            <input type="datetime-local" name="date_time" required>
+            
+            <label>Вес (кг):</label>
+            <input type="number" name="weight" step="0.01">
+            
+            <label>Тип груза:</label>
+            <select name="category_id" required>
+                <option value="">Выберите тип</option>
+                <?php while($category = mysqli_fetch_assoc($categories_result)): ?>
+                    <option value="<?= $category['id'] ?>"><?= $category['name'] ?></option>
+                <?php endwhile; ?>
+            </select>
+            
+            <label>Адрес отправления:</label>
+            <textarea name="adress_from" rows="2" required></textarea>
+            
+            <label>Адрес доставки:</label>
+            <textarea name="adress_to" rows="2" required></textarea>
+            
+            <button type="submit">Отправить заявку</button>
+            <a href="orders.php" class="btn cancel-btn">Отмена</a>
+        </form>
+    </div>
+</body>
+</html>
+
+orders.php
+<?php
+require_once '../config.php';
+
+$user_id = $_SESSION['user_id'];
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['review'])) {
+    $order_id = $_POST['order_id'];
+    $review = $_POST['review'];
+    
+    $sql = "UPDATE order_table SET review = '$review' WHERE id = $order_id AND user_id = $user_id";
+    mysqli_query($conn, $sql);
+}
+
+$sql = "SELECT order_table.*, category.name, status.name 
+        FROM order_table 
+        JOIN category ON order_table.category_id = category.id 
+        JOIN status ON order_table.status_id = status.id 
+        WHERE order_table.user_id = $user_id 
+        ORDER BY order_table.date_time DESC";
+$result = mysqli_query($conn, $sql);
+?>
+
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="../css/style.css">
+    <title>Мои заявки</title>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <img src="../images/5.png">
+                <a href="new_order.php" class="btn btn-primary">Новая заявка</a>
+                <a href="../logout.php" class="btn btn-secondary">Выйти</a>
+            </div>
+        </div>
+        
+        <h3>Мои заявки</h3>
+        
+        <?php if (mysqli_num_rows($result) > 0): ?>
+            <table>
+                <tr>
+                    <th>№</th>
+                    <th>Дата</th>
+                    <th>Тип</th>
+                    <th>Вес</th>
+                    <th>Откуда</th>
+                    <th>Куда</th>
+                    <th>Статус</th>
+                    <th>Отзыв</th>
+                </tr>
+                <?php while ($order = mysqli_fetch_assoc($result)): ?>
+                <tr>
+                    <td><?= $order['id'] ?></td>
+                    <td><?= date('d.m.Y H:i', strtotime($order['date_time'])) ?></td>
+                    <td><?= $order['category_name'] ?></td>
+                    <td><?= $order['weight'] ?> кг</td>
+                    <td><?= $order['adress_from'] ?></td>
+                    <td><?= $order['adress_to'] ?></td>
+                    <td><span class="status-<?= str_replace(' ', '-', $order['status_name']) ?>"><?= $order['status_name'] ?></span></td>
+                    <td>
+                        <?php if ($order['status_name'] == 'В работе' && empty($order['review'])): ?>
+                            <form method="POST">
+                                <input type="hidden" name="order_id" value="<?= $order['id'] ?>">
+                                <textarea name="review" rows="1" required></textarea>
+                                <button type="submit">OK</button>
+                            </form>
+                        <?php else: ?>
+                            <?= $order['review'] ?>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <?php endwhile; ?>
+            </table>
+        <?php else: ?>
+            <p>У вас пока нет заявок</p>
+        <?php endif; ?>
+    </div>
+</body>
+</html>
+
+register.php
+
+<?php
+require_once '../config.php';
+
+$error = '';
+$success = '';
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    $login = $_POST['login'];
+    $password = $_POST['password'];
+    $fam = $_POST['fam'];
+    $name = $_POST['name'];
+    $otch = $_POST['otch'];
+    $tel = $_POST['tel'];
+    $email = $_POST['email'];
+    
+    $check_sql = "SELECT id FROM user WHERE login = '$login' OR email = '$email'";
+    $check_result = mysqli_query($conn, $check_sql);
+    
+    if (mysqli_num_rows($check_result) > 0) {
+        $error = 'Пользователь уже существует';
+    } else {
+        $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+        $sql = "INSERT INTO user (login, password, fam, name, otch, tel, email, role_id) 
+                VALUES ('$login', '$hashed_password', '$fam', '$name', '$otch', '$tel', '$email', 2)";
+        
+        if (mysqli_query($conn, $sql)) {
+            $success = 'Регистрация успешна!';
+        } else {
+            $error = 'Ошибка при регистрации';
+        }
+    }
+}
+?>
+
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="../css/style.css">
+    <title>Регистрация</title>
+</head>
+<body>
+    <div class="container">
+        <img src="../images/5.png">
+        <h1>Регистрация</h1>
+        
+        <?php if ($error): ?>
+            <div class="error"><?= $error ?></div>
+        <?php endif; ?>
+        
+        <?php if ($success): ?>
+            <div class="success"><?= $success ?></div>
+        <?php endif; ?>
+        
+        <form method="POST">
+            <input type="text" name="fam" placeholder="Фамилия" required>
+            <input type="text" name="name" placeholder="Имя" required>
+            <input type="text" name="otch" placeholder="Отчество">
+            <input type="tel" name="tel" placeholder="Телефон +7XXXXXXXXXX" required>
+            <input type="email" name="email" placeholder="Email" required>
+            <input type="text" name="login" placeholder="Логин" required>
+            <input type="password" name="password" placeholder="Пароль" required>
+            <button type="submit">Зарегистрироваться</button>
+        </form>
+        
+        <p><a href="../index.php">Уже есть аккаунт</a></p>
+    </div>
+</body>
+</html>
+
+config.php
+
+<?php
+session_start();
+
+$host = 'localhost';
+$user = 'root';
+$password = '12345';
+$db = 'gruzovozoff';
+
+$conn = mysqli_connect($host, $user, $password, $db);
+
+mysqli_set_charset($conn, "utf8");
+?>
+
+logout.php
+
+<?php
+session_start();
+session_destroy();
+header("Location: index.php");
+exit();
+?>
+
+
+index.php
+
+<?php
+require_once 'config.php';
+
+$error = '';
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    $login = $_POST['login'];
+    $password = $_POST['password'];
+    
+    $sql = "SELECT user.*, role.name 
+        FROM user 
+        JOIN role ON user.role_id = role.id 
+        WHERE user.login = '$login'";
+    
+    $result = mysqli_query($conn, $sql);
+    
+    if ($result && mysqli_num_rows($result) > 0) {
+        $user = mysqli_fetch_assoc($result);
+        
+        if (password_verify($password, $user['password'])) {
+            $_SESSION['user_id'] = $user['id'];
+            
+            if ($user['role_id'] == 1) {
+                header("Location: pages/admin.php");
+            } else {
+                header("Location: pages/orders.php");
+            }
+            exit();
+        }
+    }
+    
+    $error = "Неверный логин или пароль";
+}
+?>
+
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="css/style.css">
+    <title>Вход</title>
+</head>
+<body>
+    <div class="container">
+        <img src="images/5.png">
+        <h1>Вход в систему</h1>
+        <p>Грузовозофф</p>
+        
+        <?php if ($error): ?>
+            <div class="error"><?= $error ?></div>
+        <?php endif; ?>
+        
+        <form method="POST">
+            <input type="text" name="login" placeholder="Логин" required>
+            <input type="password" name="password" placeholder="Пароль" required>
+            <button type="submit">Войти</button>
+        </form>
+        
+        <div class="nav-links">
+            <a href="pages/register.php">Регистрация</a>
+        </div>
+    </div>
+</body>
+</html>
+
+BD.txt
+
+CREATE DATABASE IF NOT EXISTS gruzovozoff DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE gruzovozoff;
+
+CREATE TABLE role (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(50) NOT NULL
+);
+
+CREATE TABLE status (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(50) NOT NULL
+);
+
+CREATE TABLE category (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE user (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    login VARCHAR(50) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    fam VARCHAR(50) NOT NULL,
+    name VARCHAR(50) NOT NULL,
+    otch VARCHAR(50),
+    tel VARCHAR(20) NOT NULL,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    role_id INT DEFAULT 2,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (role_id) REFERENCES role(id)
+);
+
+CREATE TABLE order_table (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT,
+    date_time DATETIME NOT NULL,
+    weight DECIMAL(10,2),
+    category_id INT,
+    adress_from TEXT NOT NULL,
+    adress_to TEXT NOT NULL,
+    status_id INT DEFAULT 1,
+    review TEXT,
+    FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE,
+    FOREIGN KEY (category_id) REFERENCES category(id),
+    FOREIGN KEY (status_id) REFERENCES status(id)
+);
+
+INSERT INTO role (name) VALUES ('Админ'), ('Пользователь');
+INSERT INTO status (name) VALUES ('Новая'), ('В работе'), ('Отменена');
+INSERT INTO category (name) VALUES 
+    ('Хрупкое'), 
+    ('Скоропортящееся'), 
+    ('Жидкость'),
+    ('Мебель');
+
+INSERT INTO user (login, password, fam, name, otch, tel, email, role_id) 
+VALUES 
+('петров123', '$2y$10$AbCdEfGhIjKlMnOpQrStUvWxYz0123456789', 'Попов', 'Иван', 'Сергеевич', '+7(912)-345-67-89', 'petrov@mail.ru', 2),
+('сидороваа', '$2y$10$ZyXwVuTsRqPoNiMlKjIhGfEdCbA9876543210', 'Сидорова', 'Мария', 'Александровна', '+7(923)-456-78-90', 'sidorova@gmail.com', 2),
+('кузнецовв', '$2y$10$MnBvCxZlKaJhGfDsApOiUeTrYwXz123456789', 'Кузнецов', 'Пётр', 'Владимирович', '+7(934)-567-89-01', 'pi@yandex.ru', 2);
+
+INSERT INTO order_table (user_id, date_time, weight, category_id, adress_from, adress_to, status_id) VALUES
+(2, '2024-12-15 10:00:00', 150.50, 4, 'г. Москва, ул. Ленина, д. 10, кв. 5', 'г. Москва, ул. Пушкина, д. 25, офис 3', 1),
+(2, '2024-12-10 14:30:00', 75.00, 1, 'г. Санкт-Петербург, Невский пр-т, д. 100', 'г. Санкт-Петербург, ул. Садовая, д. 15', 2),
+(3, '2024-12-05 09:00:00', 200.00, 2, 'г. Екатеринбург, ул. Мира, д. 45', 'г. Екатеринбург, пр-т Ленина, д. 67', 3),
+(3, '2024-12-20 16:00:00', 50.00, 3, 'г. Казань, ул. Баумана, д. 30', 'г. Казань, ул. Кремлевская, д. 12', 2),
+(1, '2024-12-25 11:00:00', 300.00, 4, 'г. Новосибирск, ул. Кирова, д. 5', 'г. Новосибирск, ул. Советская, д. 20', 1),
+(1, '2024-12-18 13:00:00', 120.75, 1, 'г. Ростов-на-Дону, ул. Б. Садовая, д. 100', 'г. Ростов-на-Дону, пр-т Стачки, д. 50', 2);
+
+UPDATE order_table SET review = 'Очень доволен работой, груз доставлен быстро и аккуратно!' WHERE id = 2;
+UPDATE order_table SET review = 'Все прошло отлично, спасибо!' WHERE id = 4;
+UPDATE order_table SET review = 'Не понравилось, опоздали на 2 часа' WHERE id = 6;
